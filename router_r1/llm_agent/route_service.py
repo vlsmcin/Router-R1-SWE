@@ -1,5 +1,8 @@
+import json
 import os
 import time
+import urllib.error
+import urllib.request
 
 import openai
 from tqdm import tqdm
@@ -7,6 +10,7 @@ from multiprocessing.dummy import Pool as ThreadPool
 
 
 GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+GEMINI_NATIVE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 # Default Gemini models by capability/cost tier (override via env vars if needed)
 GEMINI_TIER_MODELS = {
@@ -20,6 +24,55 @@ _cached_clients = {}
 
 def is_gemini_api(base_url: str) -> bool:
     return "generativelanguage.googleapis.com" in (base_url or "").lower()
+
+
+def _call_gemini_native(prompt: str,
+                        model: str,
+                        api_key: str,
+                        temperature: float = 1.0,
+                        top_p: float = 1.0,
+                        max_tokens: int = 1024,
+                        timeout: int = 60):
+    """Call Google's native Gemini generateContent REST API directly (avoids OpenAI-compat 404 quirks)."""
+    model_id = model.strip()
+    if model_id.startswith("models/"):
+        model_id = model_id[len("models/"):]
+
+    url = f"{GEMINI_NATIVE_BASE_URL}/models/{model_id}:generateContent"
+    payload = {
+        "contents": [
+            {"role": "user", "parts": [{"text": prompt}]}
+        ],
+        "generationConfig": {
+            "temperature": temperature,
+            "topP": top_p,
+            "maxOutputTokens": max_tokens,
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise ValueError(f"Gemini returned no candidates: {data}")
+
+    parts = candidates[0].get("content", {}).get("parts", [])
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    if not text:
+        text = "".join(p.get("text", "") for p in parts)
+
+    usage = data.get("usageMetadata") or {}
+    completion_tokens = usage.get("candidatesTokenCount", 0) or 0
+    return text, completion_tokens
 
 
 def get_client(
@@ -46,50 +99,88 @@ def get_llm_response_via_api(prompt,
                              TAU=1.0,
                              TOP_P=1.0,
                              SEED=42,
-                             MAX_TRIALS=500,
+                             MAX_TRIALS=10,
                              TIME_GAP=5):
     '''
     res = get_llm_response_via_api(prompt='hello')  # Default: TAU Sampling (TAU=1.0)
     res = get_llm_response_via_api(prompt='hello', TAU=0)  # Greedy Decoding
     res = get_llm_response_via_api(prompt='hello', TAU=0.5, N=2, SEED=None)  # Return Multiple Responses w/ TAU Sampling
     '''
-    client = get_client(base_url=base_url, api_key=api_key)
+    use_gemini_native = is_gemini_api(base_url)
+
+    if not use_gemini_native:
+        client = get_client(base_url=base_url, api_key=api_key)
+        request_kwargs = {
+            "model": LLM_MODEL,
+            "messages": [
+                {"role": "user", "content": prompt}
+            ],
+            "temperature": TAU,
+            "top_p": TOP_P,
+            "max_tokens": 512,
+        }
+        if SEED is not None:
+            request_kwargs["seed"] = SEED
+
     completion = None
-    request_kwargs = {
-        "model": LLM_MODEL,
-        "messages": [
-            {"role": "user", "content": prompt}
-        ],
-        "temperature": TAU,
-        "top_p": TOP_P,
-        "max_tokens": 512,
-    }
-    # Google AI Studio's OpenAI-compatible endpoint rejects the `seed` parameter
-    if SEED is not None and not is_gemini_api(base_url):
-        request_kwargs["seed"] = SEED
+    last_error = None
 
     while MAX_TRIALS:
         MAX_TRIALS -= 1
         try:
+            if use_gemini_native:
+                return _call_gemini_native(
+                    prompt=prompt,
+                    model=LLM_MODEL,
+                    api_key=api_key,
+                    temperature=TAU,
+                    top_p=TOP_P,
+                    max_tokens=1024,
+                )
             completion = client.chat.completions.create(**request_kwargs)
             break
+        except urllib.error.HTTPError as e:
+            body = ""
+            try:
+                body = e.read().decode("utf-8", errors="replace")
+            except Exception:
+                pass
+            last_error = f"HTTP {e.code} for {LLM_MODEL}: {body}"
+            print(last_error)
+            if e.code in (400, 401, 403, 404):
+                break
+            print("Retrying...")
+            time.sleep(TIME_GAP)
         except Exception as e:
-            print(e)
-            err_msg = str(e).strip().lower()
-            if any(k in err_msg for k in (
+            status_code = getattr(e, "status_code", None)
+            resp_text = ""
+            resp = getattr(e, "response", None)
+            if resp is not None:
+                try:
+                    resp_text = f" | body={resp.text}"
+                except Exception:
+                    pass
+            last_error = f"{e}{resp_text}"
+            print(last_error)
+            err_msg = last_error.strip().lower()
+            if status_code in (400, 401, 403, 404) or any(k in err_msg for k in (
                 "request timed out",
                 "invalid_argument",
                 "api_key_invalid",
                 "api key not valid",
                 "not found",
                 "permission denied",
+                "error code: 400",
+                "error code: 401",
+                "error code: 403",
+                "error code: 404",
             )):
                 break
             print("Retrying...")
             time.sleep(TIME_GAP)
 
     if completion is None:
-        raise Exception("Reach MAX_TRIALS={}".format(MAX_TRIALS))
+        raise Exception("API call failed (remaining trials={}): {}".format(MAX_TRIALS, last_error))
     contents = completion.choices
     meta_info = completion.usage
     completion_tokens = meta_info.completion_tokens if meta_info and meta_info.completion_tokens is not None else 0
