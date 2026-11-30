@@ -24,34 +24,30 @@ from pathlib import Path
 from verl.utils.hdfs_io import copy, makedirs
 import argparse
 
-from prompt_pool import PROMPT_TEMPLATE_QWEN, PROMPT_TEMPLATE_LLAMA
+from prompt_pool import get_prompt_template
 
 
 random.seed(42)
 
 
-def make_prefix(dp, llm):
+def make_prefix(dp, llm, pool="default"):
     question = dp['question']
-    if llm == "qwen":
-        prefix = PROMPT_TEMPLATE_QWEN.format_map({"question": question})
-    elif llm == "llama":
-        prefix = PROMPT_TEMPLATE_LLAMA.format_map({"question": question})
-    else:
-        raise NotImplementedError
-
-    return prefix
+    template = get_prompt_template(llm=llm, pool=pool)
+    return template.format_map({"question": question})
 
 
-# python data_process/qa_train_merge.py --data_sources nq,hotpotqa --model qwen
+# python data_process/qa_train_merge.py --data_sources nq,hotpotqa --model qwen [--pool gemini]
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--local_dir', default='./data/nq_search')
     parser.add_argument('--hdfs_dir', default=None)
     parser.add_argument('--data_sources', default='nq,hotpotqa')
     parser.add_argument('--model', type=str, default='qwen')
+    parser.add_argument('--pool', type=str, default='default', choices=['default', 'gemini'])
 
     args = parser.parse_args()
     model_name = args.model.lower()
+    pool_name = args.pool.lower()
     data_sources = args.data_sources.split(',')
     all_dataset = []
 
@@ -70,7 +66,7 @@ if __name__ == '__main__':
                 example['question'] = example['question'].strip()
                 if example['question'][-1] != '?':
                     example['question'] += '?'
-                question = make_prefix(example, llm=model_name)
+                question = make_prefix(example, llm=model_name, pool=pool_name)
                 solution = {
                     "target": example['golden_answers'],
                 }

@@ -5,10 +5,13 @@ dill
 flash-attn
 hydra-core
 numpy
+openai
 pandas
+pyarrow
 pybind11
 ray
 tensordict<0.6
+tqdm
 transformers<4.48
 vllm<=0.6.3
 wandb

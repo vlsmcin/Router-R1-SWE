@@ -1,3 +1,4 @@
+import os
 import time
 
 import openai
@@ -5,7 +6,20 @@ from tqdm import tqdm
 from multiprocessing.dummy import Pool as ThreadPool
 
 
-_cached_client = None
+GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+# Default Gemini models by capability/cost tier (override via env vars if needed)
+GEMINI_TIER_MODELS = {
+    "lite": os.environ.get("GEMINI_LITE_MODEL", "gemini-2.5-flash-lite"),
+    "flash": os.environ.get("GEMINI_FLASH_MODEL", "gemini-2.5-flash"),
+    "pro": os.environ.get("GEMINI_PRO_MODEL", "gemini-2.5-pro"),
+}
+
+_cached_clients = {}
+
+
+def is_gemini_api(base_url: str) -> bool:
+    return "generativelanguage.googleapis.com" in (base_url or "").lower()
 
 
 def get_client(
@@ -14,15 +28,15 @@ def get_client(
     max_retries=2,
     timeout=60
 ):
-    global _cached_client
-    if _cached_client is None:
-        _cached_client = openai.OpenAI(
+    cache_key = (base_url, api_key)
+    if cache_key not in _cached_clients:
+        _cached_clients[cache_key] = openai.OpenAI(
             base_url=base_url,
             api_key=api_key,
             max_retries=max_retries,
             timeout=timeout
         )
-    return _cached_client
+    return _cached_clients[cache_key]
 
 
 def get_llm_response_via_api(prompt,
@@ -41,23 +55,35 @@ def get_llm_response_via_api(prompt,
     '''
     client = get_client(base_url=base_url, api_key=api_key)
     completion = None
+    request_kwargs = {
+        "model": LLM_MODEL,
+        "messages": [
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": TAU,
+        "top_p": TOP_P,
+        "max_tokens": 512,
+    }
+    # Google AI Studio's OpenAI-compatible endpoint rejects the `seed` parameter
+    if SEED is not None and not is_gemini_api(base_url):
+        request_kwargs["seed"] = SEED
+
     while MAX_TRIALS:
         MAX_TRIALS -= 1
         try:
-            completion = client.chat.completions.create(
-                model=LLM_MODEL,
-                messages=[
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=TAU,
-                top_p=TOP_P,
-                seed=SEED,
-                max_tokens=512,
-            )
+            completion = client.chat.completions.create(**request_kwargs)
             break
         except Exception as e:
             print(e)
-            if "request timed out" in str(e).strip().lower():
+            err_msg = str(e).strip().lower()
+            if any(k in err_msg for k in (
+                "request timed out",
+                "invalid_argument",
+                "api_key_invalid",
+                "api key not valid",
+                "not found",
+                "permission denied",
+            )):
                 break
             print("Retrying...")
             time.sleep(TIME_GAP)
@@ -66,7 +92,7 @@ def get_llm_response_via_api(prompt,
         raise Exception("Reach MAX_TRIALS={}".format(MAX_TRIALS))
     contents = completion.choices
     meta_info = completion.usage
-    completion_tokens = meta_info.completion_tokens
+    completion_tokens = meta_info.completion_tokens if meta_info and meta_info.completion_tokens is not None else 0
     # prompt_tokens = meta_info.prompt_tokens
     # total_tokens = meta_info.total_tokens
     # print(completion_tokens, prompt_tokens, total_tokens)
@@ -85,6 +111,37 @@ API_PRICE_1M_TOKENS = {
     "google/gemma-2-27b-it": 0.8,
     "writer/palmyra-creative-122b": 1.8,
     "nvidia/llama3-chatqa-1.5-8b": 0.18,
+    "nvidia/llama-3.1-nemotron-51b-instruct": 0.6,
+    "nvidia/llama-3.3-nemotron-super-49b-v1": 0.6,
+    "ibm/granite-3.0-8b-instruct": 0.18,
+    # Google Gemini API output pricing ($ per 1M output tokens)
+    "gemini-2.5-flash-lite": 0.4,
+    "gemini-2.5-flash": 2.5,
+    "gemini-2.5-pro": 10.0,
+    "gemini-2.0-flash-lite": 0.3,
+    "gemini-2.0-flash": 0.4,
+    "gemini-3.5-flash-lite": 0.4,
+    "gemini-3.5-flash": 2.5,
+    "gemini-3.6-flash": 2.5,
+    "gemini-3.8-flash": 2.5,
+    "gemini-3.1-pro-preview": 10.0,
+    "gemma-3-27b-it": 0.2,
+    "gemma-3-12b-it": 0.1,
+}
+
+# Maps legacy NVIDIA NIM model IDs to Gemini tiers when using Gemini's API endpoint
+LEGACY_TO_GEMINI_TIER = {
+    "meta/llama-3.1-8b-instruct": "lite",
+    "mistralai/mistral-7b-instruct-v0.3": "lite",
+    "nvidia/llama3-chatqa-1.5-8b": "lite",
+    "ibm/granite-3.0-8b-instruct": "lite",
+    "qwen/qwen2.5-7b-instruct": "flash",
+    "google/gemma-2-27b-it": "flash",
+    "nvidia/llama-3.1-nemotron-51b-instruct": "flash",
+    "nvidia/llama-3.3-nemotron-super-49b-v1": "flash",
+    "meta/llama-3.1-70b-instruct": "pro",
+    "mistralai/mixtral-8x22b-instruct-v0.1": "pro",
+    "writer/palmyra-creative-122b": "pro",
 }
 
 
@@ -107,6 +164,19 @@ If you are completely unable to answer the question or provide any relevant or h
 """
 
 
+def _get_price_per_1m_tokens(llm_name: str) -> float:
+    if llm_name in API_PRICE_1M_TOKENS:
+        return API_PRICE_1M_TOKENS[llm_name]
+    lower = llm_name.lower()
+    if "gemini" in lower:
+        if "lite" in lower:
+            return 0.4
+        if "pro" in lower:
+            return 10.0
+        return 2.5
+    return 0.0
+
+
 def request_task(data):
     q_id, query_text, TAU, LLM_NAME, api_base, api_key = data
     if LLM_NAME == "":
@@ -126,13 +196,29 @@ def request_task(data):
         single_response = "API Request Error"
         completion_tokens = 0.0
 
-    return q_id, single_response, int(completion_tokens) * API_PRICE_1M_TOKENS[LLM_NAME]
+    return q_id, single_response, int(completion_tokens) * _get_price_per_1m_tokens(LLM_NAME)
 
 
-def check_llm_name(target_llm):
+def check_llm_name(target_llm, api_base=""):
+    target_llm = target_llm.strip().lower()
     TAU = 0
     LLM_NAME = ""
-    if "qwen" in target_llm:
+    if "gemini" in target_llm:
+        # Support exact Gemini model IDs (e.g. gemini-2.5-flash-lite, gemini-3.1-pro-preview)
+        # as well as short tier aliases (e.g. gemini-flash-lite, gemini-flash, gemini-pro)
+        if target_llm.startswith("gemini-") and any(ch.isdigit() for ch in target_llm):
+            LLM_NAME = target_llm
+        elif "lite" in target_llm:
+            LLM_NAME = GEMINI_TIER_MODELS["lite"]
+        elif "pro" in target_llm:
+            LLM_NAME = GEMINI_TIER_MODELS["pro"]
+        elif "flash" in target_llm:
+            LLM_NAME = GEMINI_TIER_MODELS["flash"]
+        else:
+            LLM_NAME = GEMINI_TIER_MODELS["flash"]
+    elif "gemma-3" in target_llm:
+        LLM_NAME = target_llm
+    elif "qwen" in target_llm:
         LLM_NAME = "qwen/qwen2.5-7b-instruct"
     elif "palmyra" in target_llm or "creative" in target_llm:
         LLM_NAME = "writer/palmyra-creative-122b"
@@ -164,15 +250,26 @@ def check_llm_name(target_llm):
         # print("!!!!!!!!!!!LLM Name Error!!!!!!!!!!!", target_llm)
         LLM_NAME = ""
 
+    # When calling Google's Gemini API endpoint with a pretrained router that emits
+    # legacy NIM model names, map each model to its corresponding Gemini tier.
+    if is_gemini_api(api_base) and LLM_NAME in LEGACY_TO_GEMINI_TIER:
+        tier = LEGACY_TO_GEMINI_TIER[LLM_NAME]
+        LLM_NAME = GEMINI_TIER_MODELS[tier]
+        TAU = 0
+
     return LLM_NAME, TAU
 
 
 def access_routing_pool(queries, api_base, api_key):
     task_args = []
     for q_id, single_query in enumerate(queries):
-        target_llm = single_query.split(":")[0].strip().lower()
-        query_text = single_query.split(":")[1]
-        LLM_NAME, TAU = check_llm_name(target_llm=target_llm)
+        if ":" not in single_query:
+            LLM_NAME, TAU, query_text = "", 0, single_query.strip()
+        else:
+            target_llm, query_text = single_query.split(":", 1)
+            target_llm = target_llm.strip().lower()
+            query_text = query_text.strip()
+            LLM_NAME, TAU = check_llm_name(target_llm=target_llm, api_base=api_base)
         task_args.append((q_id, query_text, TAU, LLM_NAME, api_base, api_key))
 
     ret = []

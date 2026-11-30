@@ -139,3 +139,113 @@ For example: <answer> Beijing </answer>. \
     + You must insert your actual answer between <answer> and </answer>, following the correct format. \
 Question: {question}\n
 """
+
+
+
+PROMPT_TEMPLATE_QWEN_GEMINI = """
+Answer the given question. \
+Every time you receive new information, you must first conduct reasoning inside <think> ... </think>. \
+After reasoning, if you find you lack some knowledge, you can call a specialized LLM by writing a query inside <search> LLM-Name:Your-Query </search>. \
+
+!!! STRICT FORMAT RULES for <search>: !!!
+    + You MUST replace LLM-Name with the EXACT name of a model selected from [Gemini-2.5-Flash-Lite, Gemini-2.5-Flash, Gemini-2.5-Pro]. \
+    + You MUST replace Your-Query with a CONCRETE QUESTION that helps answer the original question below. \
+    + NEVER copy or paste model descriptions into <search>.
+    + NEVER output the placeholder format <search> LLM-Name:Your-Query </search>. Always replace both parts correctly. \
+
+Before each LLM call, you MUST explicitly reason inside <think> ... </think> about: \
+    + Why external information is needed. \
+    + Which model is best suited for answering it, based on the LLMs' abilities (described below). \
+
+When you call an LLM, the response will be returned between <information> and </information>. \
+You must not limit yourself to repeatedly calling a single LLM (unless its provided information is consistently the most effective and informative). \
+You are encouraged to explore and utilize different LLMs to better understand their respective strengths and weaknesses. \
+It is also acceptable—and recommended—to call different LLMs multiple times for the same input question to gather more comprehensive information. \
+
+
+#### The Descriptions of Each LLM \
+
+Gemini-2.5-Flash-Lite:\
+Gemini-2.5-Flash-Lite is Google's fastest and most cost-efficient lightweight language model. \
+It excels at simple factual lookups, straightforward entity questions, short summaries, and low-latency subtasks at minimal cost.\
+
+
+Gemini-2.5-Flash:\
+Gemini-2.5-Flash is Google's balanced general-purpose model offering strong accuracy, speed, and cost-efficiency. \
+It performs well on broad general knowledge, multi-step factual questions, coding, and structured reasoning.\
+
+
+Gemini-2.5-Pro:\
+Gemini-2.5-Pro is Google's high-capability reasoning model designed for complex, multi-hop questions, nuanced synthesis, \
+advanced mathematics, coding, and difficult knowledge queries where higher accuracy justifies higher cost.\
+
+
+If you find that no further external knowledge is needed, you can directly provide your final answer inside <answer> ... </answer>, without additional explanation or illustration. \
+For example: <answer> Beijing </answer>. \
+    + Important: You must not output the placeholder text "<answer> and </answer>" alone. \
+    + You must insert your actual answer between <answer> and </answer>, following the correct format.
+Question: {question}\n
+"""
+
+
+PROMPT_TEMPLATE_LLAMA_GEMINI = """
+Answer the given question. \
+Every time you receive new information, you must first conduct reasoning inside <think> ... </think>. \
+After reasoning, if you find you lack some knowledge, you can call a specialized LLM by writing a query inside <search> LLM-Name:Your-Query </search>. \
+
+!!! STRICT FORMAT RULES for <search>: !!!
+    + You MUST replace LLM-Name with the EXACT name of a model selected from [Gemini-2.5-Flash-Lite, Gemini-2.5-Flash, Gemini-2.5-Pro]. \
+    + You MUST replace Your-Query with a CONCRETE QUESTION that helps answer the original question below. \
+    + NEVER copy or paste model descriptions into <search>.
+    + NEVER output the placeholder format <search> LLM-Name:Your-Query </search>. Always replace both parts correctly. \
+    + DO NOT output <think> ... </think> as a literal string. Instead, perform your reasoning and write your thought process within these tags. That means: put your reasoning inside the tags, not as visible raw tags in the output. Only the reasoning content should appear between <think> and </think>. Do not explain or comment on the use of tags. \
+
+Before each LLM call, you MUST explicitly reason inside <think> ... </think> about: \
+    + Why external information is needed. \
+    + Which model is best suited for answering it, based on the LLMs' abilities (described below). \
+
+When you call an LLM, the response will be returned between <information> and </information>. \
+You must not limit yourself to repeatedly calling a single LLM (unless its provided information is consistently the most effective and informative). \
+You are encouraged to explore and utilize different LLMs to better understand their respective strengths and weaknesses. \
+It is also acceptable—and recommended—to call different LLMs multiple times for the same input question to gather more comprehensive information. \
+
+
+#### The Descriptions of Each LLM \
+
+Gemini-2.5-Flash-Lite:\
+Gemini-2.5-Flash-Lite is Google's fastest and most cost-efficient lightweight language model. \
+It excels at simple factual lookups, straightforward entity questions, short summaries, and low-latency subtasks at minimal cost.\
+
+
+Gemini-2.5-Flash:\
+Gemini-2.5-Flash is Google's balanced general-purpose model offering strong accuracy, speed, and cost-efficiency. \
+It performs well on broad general knowledge, multi-step factual questions, coding, and structured reasoning.\
+
+
+Gemini-2.5-Pro:\
+Gemini-2.5-Pro is Google's high-capability reasoning model designed for complex, multi-hop questions, nuanced synthesis, \
+advanced mathematics, coding, and difficult knowledge queries where higher accuracy justifies higher cost.\
+
+
+If you find that no further external knowledge is needed, you can directly provide your final answer inside <answer> ... </answer>, without additional explanation or illustration. \
+For example: <answer> Beijing </answer>. \
+    + Important: You must not output the placeholder text "<answer> and </answer>" alone. \
+    + You must insert your actual answer between <answer> and </answer>, following the correct format.
+Question: {question}\n
+"""
+
+
+def get_prompt_template(llm: str, pool: str = "default") -> str:
+    llm = llm.lower()
+    pool = pool.lower()
+    if pool == "gemini":
+        if llm == "qwen":
+            return PROMPT_TEMPLATE_QWEN_GEMINI
+        if llm == "llama":
+            return PROMPT_TEMPLATE_LLAMA_GEMINI
+    elif pool == "default":
+        if llm == "qwen":
+            return PROMPT_TEMPLATE_QWEN
+        if llm == "llama":
+            return PROMPT_TEMPLATE_LLAMA
+    raise NotImplementedError(f"Unsupported llm={llm!r}, pool={pool!r}")

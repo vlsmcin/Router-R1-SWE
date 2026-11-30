@@ -1,0 +1,52 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+.installed.cfg
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Jupyter / Colab
+.ipynb_checkpoints/
+
+# Environment variables & secrets
+.env
+.env.*
+
+# Logs & experiment tracking
+*.log
+wandb/
+outputs/
+multirun/
+
+# Generated datasets & model checkpoints
+data/
+verl_checkpoints/
+checkpoints/
+*.parquet
+*.pt
+*.pth
+*.bin
+*.safetensors
+
+# Testing / caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

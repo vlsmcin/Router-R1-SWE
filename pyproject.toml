@@ -36,11 +36,16 @@ dependencies = [
     "dill",
     "hydra-core",
     "numpy",
+    "openai",
+    "pandas",
+    "pyarrow",
     "pybind11",
     "ray",
-    "tensordict",
+    "tensordict<0.6",
+    "tqdm",
     "transformers<4.48",
     "vllm<=0.6.3",
+    "wandb",
 ]
 
 # Optional dependencies (extras_require in setup.py)
