@@ -14,9 +14,9 @@ GEMINI_NATIVE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 # Default Gemini models by capability/cost tier (override via env vars if needed)
 GEMINI_TIER_MODELS = {
-    "lite": os.environ.get("GEMINI_LITE_MODEL", "gemini-2.5-flash-lite"),
-    "flash": os.environ.get("GEMINI_FLASH_MODEL", "gemini-2.5-flash"),
-    "pro": os.environ.get("GEMINI_PRO_MODEL", "gemini-2.5-pro"),
+    "lite": os.environ.get("GEMINI_LITE_MODEL", "gemini-flash-lite-latest"),
+    "flash": os.environ.get("GEMINI_FLASH_MODEL", "gemini-flash-latest"),
+    "pro": os.environ.get("GEMINI_PRO_MODEL", "gemini-pro-latest"),
 }
 
 _cached_clients = {}
@@ -206,16 +206,19 @@ API_PRICE_1M_TOKENS = {
     "nvidia/llama-3.3-nemotron-super-49b-v1": 0.6,
     "ibm/granite-3.0-8b-instruct": 0.18,
     # Google Gemini API output pricing ($ per 1M output tokens)
+    "gemini-flash-lite-latest": 0.4,
+    "gemini-flash-latest": 2.5,
+    "gemini-pro-latest": 10.0,
     "gemini-2.5-flash-lite": 0.4,
     "gemini-2.5-flash": 2.5,
     "gemini-2.5-pro": 10.0,
-    "gemini-2.0-flash-lite": 0.3,
-    "gemini-2.0-flash": 0.4,
+    "gemini-3-flash-preview": 2.5,
+    "gemini-3.1-flash-lite": 0.4,
+    "gemini-3.1-pro-preview": 10.0,
     "gemini-3.5-flash-lite": 0.4,
     "gemini-3.5-flash": 2.5,
     "gemini-3.6-flash": 2.5,
     "gemini-3.8-flash": 2.5,
-    "gemini-3.1-pro-preview": 10.0,
     "gemma-3-27b-it": 0.2,
     "gemma-3-12b-it": 0.1,
 }

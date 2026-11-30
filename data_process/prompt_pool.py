@@ -148,7 +148,7 @@ Every time you receive new information, you must first conduct reasoning inside 
 After reasoning, if you find you lack some knowledge, you can call a specialized LLM by writing a query inside <search> LLM-Name:Your-Query </search>. \
 
 !!! STRICT FORMAT RULES for <search>: !!!
-    + You MUST replace LLM-Name with the EXACT name of a model selected from [Gemini-2.5-Flash-Lite, Gemini-2.5-Flash, Gemini-2.5-Pro]. \
+    + You MUST replace LLM-Name with the EXACT name of a model selected from [Gemini-Flash-Lite, Gemini-Flash, Gemini-Pro]. \
     + You MUST replace Your-Query with a CONCRETE QUESTION that helps answer the original question below. \
     + NEVER copy or paste model descriptions into <search>.
     + NEVER output the placeholder format <search> LLM-Name:Your-Query </search>. Always replace both parts correctly. \
@@ -165,18 +165,18 @@ It is also acceptable—and recommended—to call different LLMs multiple times 
 
 #### The Descriptions of Each LLM \
 
-Gemini-2.5-Flash-Lite:\
-Gemini-2.5-Flash-Lite is Google's fastest and most cost-efficient lightweight language model. \
+Gemini-Flash-Lite:\
+Gemini-Flash-Lite is Google's fastest and most cost-efficient lightweight language model. \
 It excels at simple factual lookups, straightforward entity questions, short summaries, and low-latency subtasks at minimal cost.\
 
 
-Gemini-2.5-Flash:\
-Gemini-2.5-Flash is Google's balanced general-purpose model offering strong accuracy, speed, and cost-efficiency. \
+Gemini-Flash:\
+Gemini-Flash is Google's balanced general-purpose model offering strong accuracy, speed, and cost-efficiency. \
 It performs well on broad general knowledge, multi-step factual questions, coding, and structured reasoning.\
 
 
-Gemini-2.5-Pro:\
-Gemini-2.5-Pro is Google's high-capability reasoning model designed for complex, multi-hop questions, nuanced synthesis, \
+Gemini-Pro:\
+Gemini-Pro is Google's high-capability reasoning model designed for complex, multi-hop questions, nuanced synthesis, \
 advanced mathematics, coding, and difficult knowledge queries where higher accuracy justifies higher cost.\
 
 
@@ -194,7 +194,7 @@ Every time you receive new information, you must first conduct reasoning inside 
 After reasoning, if you find you lack some knowledge, you can call a specialized LLM by writing a query inside <search> LLM-Name:Your-Query </search>. \
 
 !!! STRICT FORMAT RULES for <search>: !!!
-    + You MUST replace LLM-Name with the EXACT name of a model selected from [Gemini-2.5-Flash-Lite, Gemini-2.5-Flash, Gemini-2.5-Pro]. \
+    + You MUST replace LLM-Name with the EXACT name of a model selected from [Gemini-Flash-Lite, Gemini-Flash, Gemini-Pro]. \
     + You MUST replace Your-Query with a CONCRETE QUESTION that helps answer the original question below. \
     + NEVER copy or paste model descriptions into <search>.
     + NEVER output the placeholder format <search> LLM-Name:Your-Query </search>. Always replace both parts correctly. \
@@ -212,18 +212,18 @@ It is also acceptable—and recommended—to call different LLMs multiple times 
 
 #### The Descriptions of Each LLM \
 
-Gemini-2.5-Flash-Lite:\
-Gemini-2.5-Flash-Lite is Google's fastest and most cost-efficient lightweight language model. \
+Gemini-Flash-Lite:\
+Gemini-Flash-Lite is Google's fastest and most cost-efficient lightweight language model. \
 It excels at simple factual lookups, straightforward entity questions, short summaries, and low-latency subtasks at minimal cost.\
 
 
-Gemini-2.5-Flash:\
-Gemini-2.5-Flash is Google's balanced general-purpose model offering strong accuracy, speed, and cost-efficiency. \
+Gemini-Flash:\
+Gemini-Flash is Google's balanced general-purpose model offering strong accuracy, speed, and cost-efficiency. \
 It performs well on broad general knowledge, multi-step factual questions, coding, and structured reasoning.\
 
 
-Gemini-2.5-Pro:\
-Gemini-2.5-Pro is Google's high-capability reasoning model designed for complex, multi-hop questions, nuanced synthesis, \
+Gemini-Pro:\
+Gemini-Pro is Google's high-capability reasoning model designed for complex, multi-hop questions, nuanced synthesis, \
 advanced mathematics, coding, and difficult knowledge queries where higher accuracy justifies higher cost.\
 
 
