@@ -20,8 +20,6 @@ import os
 import random
 import datasets
 from pathlib import Path
-
-from verl.utils.hdfs_io import copy, makedirs
 import argparse
 
 
@@ -111,6 +109,7 @@ if __name__ == '__main__':
     all_test_dataset.to_parquet(os.path.join(local_dir, 'test_nh_{}.parquet'.format(model_name)))
 
     if hdfs_dir is not None:
+        from verl.utils.hdfs_io import copy, makedirs
         makedirs(hdfs_dir)
 
         copy(src=local_dir, dst=hdfs_dir)
