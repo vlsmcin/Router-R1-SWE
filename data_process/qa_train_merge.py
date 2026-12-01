@@ -11,16 +11,17 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+# Modified for Router-R1 (Gemini 4 pool).
 """
-Preprocess the QA dataset to parquet format
+Preprocess QA training datasets into Parquet format for Router-R1 (Gemini 4 pool).
 """
 
-import re
+import argparse
 import os
 import random
-import datasets
 from pathlib import Path
-import argparse
+
+import datasets
 
 from prompt_pool import get_prompt_template
 
@@ -28,78 +29,55 @@ from prompt_pool import get_prompt_template
 random.seed(42)
 
 
-def make_prefix(dp, llm, pool="default"):
-    question = dp['question']
-    template = get_prompt_template(llm=llm, pool=pool)
-    return template.format_map({"question": question})
+def make_prefix(dp, llm):
+    template = get_prompt_template(llm=llm)
+    return template.format_map({"question": dp["question"]})
 
 
-# python data_process/qa_train_merge.py --data_sources nq,hotpotqa --model qwen [--pool gemini]
-if __name__ == '__main__':
+# python data_process/qa_train_merge.py --data_sources nq,hotpotqa --model qwen
+if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--local_dir', default='./data/nq_search')
-    parser.add_argument('--hdfs_dir', default=None)
-    parser.add_argument('--data_sources', default='nq,hotpotqa')
-    parser.add_argument('--model', type=str, default='qwen')
-    parser.add_argument('--pool', type=str, default='default', choices=['default', 'gemini'])
+    parser.add_argument("--local_dir", default="./data/nq_search")
+    parser.add_argument("--data_sources", default="nq,hotpotqa")
+    parser.add_argument("--model", type=str, default="qwen")
+    parser.add_argument("--samples_per_source", type=int, default=7000)
 
     args = parser.parse_args()
     model_name = args.model.lower()
-    pool_name = args.pool.lower()
-    data_sources = args.data_sources.split(',')
+    data_sources = args.data_sources.split(",")
     all_dataset = []
 
-    folder_path = Path(args.local_dir).mkdir(parents=True, exist_ok=True)
+    Path(args.local_dir).mkdir(parents=True, exist_ok=True)
 
     for data_source in data_sources:
-        dataset = datasets.load_dataset('RUC-NLPIR/FlashRAG_datasets', data_source)
-        train_dataset = dataset['train']
-        # random sample
-        train_dataset = train_dataset.select(random.sample(list(range(len(train_dataset))), 7000))
+        dataset = datasets.load_dataset("RUC-NLPIR/FlashRAG_datasets", data_source)
+        train_dataset = dataset["train"]
+        n_samples = min(len(train_dataset), args.samples_per_source)
+        train_dataset = train_dataset.select(random.sample(list(range(len(train_dataset))), n_samples))
 
-        # add a row to each data item that represents a unique id
         def make_map_fn(split):
-
             def process_fn(example, idx):
-                example['question'] = example['question'].strip()
-                if example['question'][-1] != '?':
-                    example['question'] += '?'
-                question = make_prefix(example, llm=model_name, pool=pool_name)
-                solution = {
-                    "target": example['golden_answers'],
-                }
-
-                data = {
+                example["question"] = example["question"].strip()
+                if not example["question"].endswith("?"):
+                    example["question"] += "?"
+                question = make_prefix(example, llm=model_name)
+                return {
                     "data_source": data_source,
-                    "prompt": [{
-                        "role": "user",
-                        "content": question,
-                    }],
+                    "prompt": [{"role": "user", "content": question}],
                     "ability": "fact-reasoning",
                     "reward_model": {
                         "style": "rule",
-                        "ground_truth": solution
+                        "ground_truth": {"target": example["golden_answers"]},
                     },
-                    "extra_info": {
-                        'split': split,
-                        'index': idx,
-                    }
+                    "extra_info": {"split": split, "index": idx},
                 }
-                return data
 
             return process_fn
 
-        train_dataset = train_dataset.map(function=make_map_fn('train'), with_indices=True)
+        train_dataset = train_dataset.map(function=make_map_fn("train"), with_indices=True)
         all_dataset.append(train_dataset)
 
-    local_dir = args.local_dir
-    hdfs_dir = args.hdfs_dir
-
     all_train_dataset = datasets.concatenate_datasets(all_dataset)
-    all_train_dataset.to_parquet(os.path.join(local_dir, 'train_nh_{}.parquet'.format(model_name)))
-
-    if hdfs_dir is not None:
-        from verl.utils.hdfs_io import copy, makedirs
-        makedirs(hdfs_dir)
-
-        copy(src=local_dir, dst=hdfs_dir)
+    out_path = os.path.join(args.local_dir, f"train_nh_{model_name}.parquet")
+    all_train_dataset.to_parquet(out_path)
+    print(f"Saved {len(all_train_dataset)} rows to {out_path}")
