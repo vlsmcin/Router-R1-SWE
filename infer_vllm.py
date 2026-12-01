@@ -31,14 +31,12 @@ if __name__ == '__main__':
     parser.add_argument('--model_path', type=str, default="[YOUR_MODEL_PATH]")
     parser.add_argument('--api_base', type=str, default="[YOUR_API_BASE]")
     parser.add_argument('--api_key', type=str, default="[YOUR_API_KEY]")
-    parser.add_argument('--pool', type=str, default="default", choices=["default", "gemini"])
     args = parser.parse_args()
 
     question = args.question
     model_id = args.model_path
     api_base = args.api_base
     api_key = args.api_key
-    pool = args.pool
 
     # Prepare the question
     question = question.strip()
@@ -52,8 +50,7 @@ if __name__ == '__main__':
     curr_route_template = '\n{output_text}\n<information>{route_results}</information>\n'
 
     # Initial prompt
-    llm_family = "llama" if "llama" in model_id.lower() else "qwen"
-    prompt = prompt_pool.get_prompt_template(llm=llm_family, pool=pool).format_map({"question": question})
+    prompt = prompt_pool.PROMPT_TEMPLATE_QWEN.format_map({"question": question})
     if tokenizer.chat_template:
         prompt = tokenizer.apply_chat_template([{"role": "user", "content": prompt}], add_generation_prompt=True,
                                                tokenize=False)
